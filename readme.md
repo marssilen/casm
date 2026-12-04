@@ -1,6 +1,8 @@
 # clearc64 – A Modular CASM v5 to x86‑64 Compiler (Go)
 
-**clearc64** is an extensible compiler for the **CASM v5** language (a simplified, C‑like assembly dialect) targeting x86‑64 with the System V calling convention. It is written in Go and designed so that new language features can be added as **separate packages** without modifying the existing core.
+**clearc64** is an extensible compiler for the **CASM v5** language (a simplified, C‑like assembly dialect) targeting x86‑64 with the System V calling convention. It converts `.casm` files into NASM assembly. It is written in Go and designed so that new language features can be added as **separate packages**.
+
+CASM is **not meant to be an optimising compiler**. Its goal is to let you write assembly-level code quickly, without repeating yourself.
 
 ---
 
@@ -15,13 +17,14 @@
    - [Types & Variables](#types--variables)
    - [Functions & Interrupts](#functions--interrupts)
    - [Control Flow](#control-flow)
-   - [Built‑in I/O & Helpers](#built-in-io--helpers)
+   - [Language Features](#language-features)
+   - [Built‑in I/O & Helpers](#builtin-io--helpers)
 4. [Extending the Compiler](#extending-the-compiler)
    - [Registration Hooks](#registration-hooks)
    - [Example 1: Adding `for` Loops](#example-1-adding-for-loops)
-   - [Example 2: Adding Block‑scoped `if/else`](#example-2-adding-block-scoped-ifelse)
-   - [Example 3: Adding `struct` Support (Planned)](#example-3-adding-struct-support-planned)
-5. [Current Limitations & Future Work](#current-limitations--future-work)
+   - [Example 2: Adding Block‑scoped `if/else`](#example-2-adding-blockscoped-ifelse)
+5. [Current Limitations](#current-limitations)
+   - [Roadmap](#roadmap)
 6. [Building & Running](#building--running)
 7. [Contributing](#contributing)
 
@@ -61,7 +64,7 @@
 
 The compiler is split into **core packages** and **extension packages**.  
 Each extension is a self‑contained Go package that registers its own parser and code‑generation hooks during initialisation.  
-No core files are ever modified after the initial design – new features are purely additive.
+The goal is for new features to be purely additive, with as few changes to the core as possible.
 
 ### Core Packages
 
@@ -83,7 +86,9 @@ Each feature lives in its own directory and registers itself via `init()` functi
 | `forloop` | `for (init; cond; incr) { … }` loops |
 | `ifblock` | `if (cond) { … } else { … }` with block bodies |
 
-*(Future: `struct`, `union`, `float`, `asm`, `arrays`, …)*
+The language also has the features below (see [Language Features](#language-features)):
+
+`while`, `do … while`, `switch`, `struct`, `union`, `enum`, arrays, `typedef`, pointers, `float32`, inline `asm`, data definitions, sections, register access and local labels.
 
 ---
 
@@ -95,8 +100,8 @@ CASM (C‑style Assembly) is a low‑level language designed to look like C but 
 
 - Statements end with `;`.
 - Comments: `//` to end of line.
-- Labels: `labelname:` (used with `goto` and interrupts).
-- Blocks: `{ … }` in `for`, `if` (when using extension packages).
+- Labels: `label name:` or numbered local labels `label 1:` (used with `goto`).
+- Blocks: `{ … }` in `for`, `if`, `while`, `do` and `switch` (extension packages).
 
 ### Types & Variables
 
@@ -111,8 +116,8 @@ CASM (C‑style Assembly) is a low‑level language designed to look like C but 
 | `unsigned_int32` | 4 | no | `stack uint32_t u;` |
 | `int64` | 8 | yes | `stack int64 big;` |
 | `unsigned_int64` | 8 | no | `stack uint64_t u;` |
-| `float32` / `float64` | 4/8 | – | **parsed but no codegen yet** |
-| `struct` / `union` | – | – | **parsed but no codegen yet** |
+| `float32` | 4 | – | `stack float32 f;` |
+| `struct` / `union` | varies | – | `stack Point p;` |
 
 **Storage classes** control where a variable lives:
 
@@ -155,6 +160,68 @@ void myfunc(int32 a, unsigned_int8 b) {
 - `if (cond) { … } else { … }`
 
 Both extensions coexist with the original single‑line `if/goto`.
+
+### Language Features
+
+```c
+// Loops
+while (i > 0) { i = i - 1; }
+do { i = i - 1; } while (i > 0);
+
+// Switch
+switch (sx) {
+    case 1:  print_int(1); break;
+    default: print_int(0);
+}
+
+// Struct, enum, typedef
+struct Point { int32 x; int32 y; };
+enum color { RED, GREEN, BLUE = 255, YELLOW, };
+
+stack Point p;
+p.x = 10;
+p.y = p.x + 5;              // 15
+print_int(color.BLUE);      // 255
+typedef unsigned_int32 myint;
+
+// Arrays
+array int32 arr[10];        // stack by default
+stack array Point pts[4];
+arr[5] = 5;
+
+// Pointers
+stack pointer int32 ptr;
+ptr = pointer.addressof(x);
+pointer.at(ptr) = 5;
+
+// Floats
+float32.set(a, 3.14);
+float32.set(b, 2.0);
+float32.set(r, float32.add(a, b));
+float32.print_precision(r, 2);
+
+// Inline assembly and registers
+asm { mov rbx, 10 }
+rax = rbx + 5;
+
+// Local labels
+label 1:
+    i = i - 1;
+    if (i > 0) { goto 1 backward; }
+```
+
+`union` is declared like `struct`: `union Data { int32 i; int64 big; };`
+
+### Data Definitions & Sections
+
+```c
+myBytes: db 0x90, 0x90, 'A';
+times 4 dw 'H';
+
+section ".my_data";
+myChar: db 'D';
+section ".text";
+```
 
 ### Built‑in I/O & Helpers
 
@@ -236,37 +303,19 @@ That’s all – no core files changed.
 The `ifblock` package works exactly like the `forloop`, but intercepts the `if` keyword before the core’s own `if` handler.  
 The core was modified with a single line (`for _, sp := range stmtParsers { … }` at the top of `ParseStatement`) to let extensions override any keyword.
 
-### Example 3: Adding `struct` Support (Planned)
+## Current Limitations
 
-To add `struct`:
+- Output is **x86‑64 only**. The build steps below target Linux (`elf64`).
+- The generated code is not optimised.
+- Signed instructions are used for 64‑bit division and comparison, so unsigned values with the top bit set may give wrong results.
 
-- **Lexer:** `struct` is already a keyword (`TOK_STRUCT`). No change needed.
-- **Parser:**  
-  - Register a `TypeParser` that, upon seeing `struct`, reads the member list, builds a `StructType` node.
-  - Register a `StmtParser` or `PrefixParser` for member access (`.` operator).
-- **AST:** Add `StructType`, `StructMemberExpr`, `StructFieldLoad` nodes.
-- **Symbol table:** Store struct layout in `VarInfo.Extra` (an `interface{}`).
-- **Codegen:**  
-  - `StructType` layout: assign offsets, align members.
-  - Member load/store: compute `[base + offset]`.
-- **Activate:** `import _ "clearc64/struct"`.
+## Roadmap
 
-The same pattern applies to `union`, `arrays`, `float`, and `asm` blocks.
+**Versioning (planned, not implemented yet)**
 
----
-
-## Current Limitations & Future Work
-
-This compiler is a **reference backend** for a subset of CASM v5. It intentionally does not implement:
-
-- `struct` / `union` / bit‑fields (can be added as extension)
-- `float32` / `float64` code generation (parsed, but no codegen yet)
-- Arrays and pointer types (`T*`, `T[]`) – raw `*(expr)` byte deref is supported
-- `asm { … }` inline assembly blocks
-- `align(N)` / `section(...)` directives
-- Full signed/unsigned division/cmp for 64‑bit top‑bit–set values (uses signed instructions)
-
-All of these can be added **without modifying existing code** using the extension system.
+- A compiler version declared for each source file and each package.
+- Older files keep compiling (backward compatibility).
+- New code is required to use newer versions, so legacy behaviour does not hold back new features.
 
 ---
 

@@ -1,0 +1,41 @@
+// simple_data.casm
+// Compile: ./clearc64 simple_data.casm
+// Assemble & run:
+//   nasm -f elf64 simple_data.asm -o simple_data.o
+//   ld simple_data.o -o simple_data
+//   ./simple_data
+
+// Define 3 bytes: 0x90 (144 in decimal), another 0x90, and the ASCII letter 'A' (65)
+myBytes: db 0x90, 0x90, 'A';
+
+// Define 4 words (each 2 bytes), all with the value 'H' (72 in decimal)
+times 4 dw 'H';
+
+// A newline string for printing
+string nl = "\n";
+
+void main() {
+    // 1. Read the FIRST byte of myBytes and print it
+    asm {
+        lea rax, [myBytes+2]          ; load the address of myBytes
+        movzx rax, byte [rax]       ; load a single byte (0x90) and extend to 64-bit
+    }
+    print_int(rax);                  // prints "65"
+    print_string(nl);                // newline
+
+    // 2. Read the FIRST word of the `times` block and print it
+    //    The `times 4 dw` block starts right after myBytes (3 bytes later)
+    asm {
+        lea rax, [myBytes + 3]      ; skip the first 3 bytes
+        movzx rax, word [rax]       ; load a 16-bit word (0x1234) and extend to 64-bit
+    }
+    print_int(rax);                  // prints "72"
+    print_string(nl);
+
+    // 3. Exit cleanly
+    asm {
+        mov eax, 60
+        xor edi, edi
+        syscall
+    }
+}

@@ -1,0 +1,228 @@
+myBytes: db 0x90, 0x90, 'A';
+
+// Define 4 words (each 2 bytes), all with the value 'H' (72 in decimal)
+times 4 dw 'H';
+
+string msg1 = "Hello\n";
+string msg2 = "World\n";
+string newline = "\n";
+string space = " ";
+
+
+string bigMsg = "x is big\n";
+string smallMsg = "x is small\n";
+
+//test secyionctrl
+section ".my_data";
+myChar: db 'D';            // just one byte
+
+//test hardcoded memory used to write kernel
+memory int64 myConst at 42;      // defines symbol myConst = 42. only in kernel memory int64 myConst at 0x600000;
+
+// //test secyionctrl 2. Go back to the text section
+section ".text";
+
+//test structpkg
+struct Point {
+    int32 x;
+    int32 y;
+};
+
+//test unionpkg
+union Data {
+    int32 i;
+    int64 i;
+};
+
+
+enum color {
+    RED,
+    GREEN,
+    BLUE = 255,
+    YELLOW,
+};
+
+void main() {
+    //test stack and forloop package
+    stack int32 step;
+    for (step = 0; step < 7; step += 1) {
+        print_string(msg1);
+    }
+ 
+ //test ifblock package
+    stack int32 x;
+    x = 10;
+    if (x > 5) {
+        print_string(bigMsg);
+    } else {
+        print_string(smallMsg);
+    }
+
+
+//test regiser variable
+    register int i;
+    i=50;
+    print_int(i);
+    print_string(newline);
+
+//test register packages
+    asm { mov rbx, 10 }
+    rax = rbx + 5;
+    print_int(rax);
+    print_string(newline);
+
+//test datadef packages
+    asm {
+        lea rax, [myBytes + 3]      ; skip the first 3 bytes
+        movzx rax, word [rax]       ; load a 16-bit word (0x1234) and extend to 64-bit
+    }
+    print_int(rax);                  // prints "72"
+    print_string(newline);
+
+//test sectionctrl
+    asm {
+        mov rdi, 1               ; stdout
+        lea rsi, [myChar]        ; address of the label in .my_data
+        mov rdx, 1               ; length
+        mov rax, 1               ; sys_write
+        syscall
+    }
+    // Newline
+    print_string(newline);
+
+
+//test memory at. it is fixed sized used to write kernel
+    //myConst = 42; only in kernel
+    asm {
+    ;mov rax, [myConst] only in kernel
+        mov rax, myConst         ; rdi = 42 (immediate)
+    }
+    print_int(rax);
+    print_string(newline);
+
+//test label
+i = 7;
+label ramin:                          // named label (still works)
+    print_string(newline);
+    i = i - 1;
+    if (i > 0) {goto ramin;}      // jump back using the label
+
+
+//test llocallabels
+i = 3;
+label 1:
+    print_int(i);
+    print_string(space);
+    i = i - 1;
+    if (i > 0) { goto 1 backward; }   // jump back to label 1
+print_string(newline);
+
+    
+//test whileloop
+i = 5;
+    while (i > 0) {
+        print_int(i);
+        print_string(space);
+        i = i - 1;
+    }
+    print_string(newline);
+
+//test dowhile
+    i = 5;
+    do {
+        print_int(i);
+        print_string(space);
+        i = i - 1;
+    } while (i > 0);
+  print_string(newline);
+
+//test structpkg
+    stack Point p;
+    p.x = 10;
+    p.y = p.x + 5;
+    print_int(p.x);   // prints 15
+    print_string(space);
+    print_int(p.y);   // prints 15
+    print_string(newline);
+
+
+//test unionpkg
+    stack Data u;
+    u.i = 42;
+    print_int(u.i);
+    print_string(newline);
+
+//test enumpkg
+    print_int(color.BLUE);
+    print_string(newline);
+    
+    //test arraypkg
+    array int32 arr1[10];
+    arr1[5] = 5;
+    print_int(arr1[5]);
+    print_string(space);
+    print_int(arr1[0]);
+    array int32 arr2[10];              // still works, defaults to stack
+    stack array int32 arr3[10];       // explicit, same as above
+    register array int32 small[4];
+
+    stack array Point pts[4];
+    pts[0].x = 3;
+    pts[0].y = 4;
+    register integer n;
+    n = pts[0].x;   // n == 3
+
+    print_string(newline);
+
+//test typedefpkg
+    typedef unsigned_int32 ramvar;
+    stack ramvar d;
+    d = 15;
+    print_int(d);
+    print_string(newline);
+
+//test switchpkg
+register integer sx;
+    sx = 2;
+    switch (sx) {
+        case 1:
+            print_int(1);
+            break;
+        case 2:
+            print_int(2);
+            break;
+        default:
+            print_int(0);
+    }
+
+ print_string(newline);
+
+ //test pointerpkg
+    stack pointer int32 p1;
+    x = 10;
+    p1 = pointer.addressof(x);
+    pointer.at(p1) = 5;
+    print_int(x);              // prints 5
+    print_int(pointer.at(p1));  // prints 5
+
+    
+    print_string(newline);
+
+
+//test floatpkg
+stack float32 xx;
+stack float32 yy;
+stack float32 rr;
+
+float32.set(xx, 3.14);
+float32.set(yy, 2.0);
+float32.set(rr, float32.add(xx, yy));   // store the result into rr
+float32.print(rr); 
+print_string(newline);                     // prints 5.14
+float32.print_precision(rr, 2); 
+
+print_string(newline);
+
+//exit
+  return;
+}

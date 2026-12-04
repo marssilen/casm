@@ -1,0 +1,7 @@
+string msg = "Hello World\n";
+string msg2 = "Ramin\n";
+
+void main() {
+    print_string(msg2);
+    return;
+}

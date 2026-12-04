@@ -1,0 +1,89 @@
+myBytes: db 0x90, 0x90, 'A';
+
+// Define 4 words (each 2 bytes), all with the value 'H' (72 in decimal)
+times 4 dw 'H';
+
+string msg1 = "Sahar\n";
+string msg2 = "Ramin\n";
+string newline = "\n";
+
+string bigMsg = "x is big\n";
+string smallMsg = "x is small\n";
+
+//test secyionctrl
+section ".my_data";
+myChar: db 'D';            // just one byte
+
+//test hardcoded memory used to write kernel
+memory int64 myConst at 42;      // defines symbol myConst = 42. only in kernel memory int64 myConst at 0x600000;
+
+// //test secyionctrl 2. Go back to the text section
+section ".text";
+
+void main() {
+    //test stack and forloop package
+    stack int32 step;
+    for (step = 0; step < 7; step += 1) {
+        print_string(msg1);
+    }
+ 
+ //test ifblock package
+    stack int32 x;
+    x = 10;
+    if (x > 5) {
+        print_string(bigMsg);
+    } else {
+        print_string(smallMsg);
+    }
+
+
+//test regiser variable
+    register int i;
+    i=50;
+    print_int(i);
+    print_string(newline);
+
+//test register packages
+    asm { mov rbx, 10 }
+    rax = rbx + 5;
+    print_int(rax);
+    print_string(newline);
+
+//test datadef packages
+    asm {
+        lea rax, [myBytes + 3]      ; skip the first 3 bytes
+        movzx rax, word [rax]       ; load a 16-bit word (0x1234) and extend to 64-bit
+    }
+    print_int(rax);                  // prints "72"
+    print_string(newline);
+
+//test sectionctrl
+    asm {
+        mov rdi, 1               ; stdout
+        lea rsi, [myChar]        ; address of the label in .my_data
+        mov rdx, 1               ; length
+        mov rax, 1               ; sys_write
+        syscall
+    }
+    // Newline
+    print_string(newline);
+
+
+//test memory at. it is fixed sized used to write kernel
+    //myConst = 42; only in kernel
+    asm {
+    ;mov rax, [myConst] only in kernel
+        mov rax, myConst         ; rdi = 42 (immediate)
+    }
+    print_int(rax);
+    print_string(newline);
+
+
+ramin:                          // named label (still works)
+    print_string(newline);
+    i = i - 1;
+    if (i > 0) {goto ramin;}      // jump back using the label
+
+
+    return;
+}
